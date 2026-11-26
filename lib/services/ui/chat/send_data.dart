@@ -13,6 +13,7 @@ class SendData {
     this.replyPart,
     this.effectId,
     this.isAudioMessage = false,
+    this.attributedBody,
   });
 
   final List<PlatformFile> attachments;
@@ -24,4 +25,9 @@ class SendData {
 
   /// Whether the attached file is a voice/audio recording.
   final bool isAudioMessage;
+
+  /// Mentions and formatting typed in the composer, with [text] already
+  /// expanded (a mention sits in the field as a one-character placeholder).
+  /// Null when the text is plain.
+  final AttributedBody? attributedBody;
 }

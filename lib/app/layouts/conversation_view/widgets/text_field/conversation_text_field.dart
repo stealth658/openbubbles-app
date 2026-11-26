@@ -354,7 +354,21 @@ class ConversationTextFieldState extends CustomState<ConversationTextField, void
   }
 
   Future<void> sendMessage({String? effect}) async {
-    final text = controller.textController.text;
+    // A mention sits in the field as a one-character placeholder; the name and
+    // any bold/italic/etc. live in annotations. Expand them here, as upstream
+    // OpenBubbles did, or the name is sent as a blank and formatting is lost.
+    final body = controller.textController.getFinalAnnotations();
+    final hasRichText = body.runs.any((r) {
+      final a = r.attributes;
+      return a != null &&
+          (a.mention != null ||
+              a.bold == true ||
+              a.italic == true ||
+              a.underline == true ||
+              a.strikethrough == true ||
+              a.textEffect != null);
+    });
+    final text = hasRichText ? body.string : controller.textController.text;
     final scheduled = controller.scheduledDate.value;
     if (scheduled != null && scheduled.isBefore(DateTime.now())) {
       return showSnackbar("Error", "Pick a date in the future!");
@@ -404,6 +418,7 @@ class ConversationTextFieldState extends CustomState<ConversationTextField, void
       replyGuid: controller.replyToMessage?.message.threadOriginatorGuid ?? controller.replyToMessage?.message.guid,
       replyPart: controller.replyToMessage?.partIndex,
       effectId: effect,
+      attributedBody: hasRichText ? body : null,
     ));
     controller.pickedApp.value = null;
     controller.pickedAttachments.clear();

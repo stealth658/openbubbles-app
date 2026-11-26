@@ -353,7 +353,9 @@ class _SendAnimationState extends CustomState<SendAnimation, SendData, Conversat
         handleId: 0,
         hasDdResults: true,
         attributedBody: [
-          if (textSplit.length > 1)
+          if (data.attributedBody != null)
+            data.attributedBody!
+          else if (textSplit.length > 1)
             AttributedBody(
               string: text,
               runs: newText.whereType<Mentionable>().isEmpty

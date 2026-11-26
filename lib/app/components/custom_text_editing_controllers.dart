@@ -1076,6 +1076,10 @@ class MentionTextEditingController extends SpellCheckTextEditingController {
                 ),
                 child: Text(
                   mentionCache[annotation.mentionedAddress!]!,
+                  // The field already scales WidgetSpan children by its text
+                  // scaler; scaling the Text again made the name smaller than
+                  // the surrounding text below 100% (and larger above it).
+                  textScaler: TextScaler.noScaling,
                   style: s.copyWith(fontWeight: FontWeight.bold).apply(heightFactor: 1.1),
                 ),
               ),
