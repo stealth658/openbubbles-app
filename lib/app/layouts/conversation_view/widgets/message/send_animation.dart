@@ -14,6 +14,7 @@ import 'package:bluebubbles/app/state/message_state.dart';
 import 'package:bluebubbles/services/rustpush/rustpush_service.dart';
 import 'package:bluebubbles/services/services.dart';
 import 'package:bluebubbles/services/ui/chat/send_data.dart';
+import 'package:bluebubbles/utils/logger/logger.dart';
 import 'package:dotted_border/dotted_border.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart' show rootBundle;
@@ -89,6 +90,16 @@ class _SendAnimationState extends CustomState<SendAnimation, SendData, Conversat
   // window: once the flight begins the target is a constant, so AnimatedPositioned
   // can never chase it regardless of what moves underneath.
   double? _frozenBottomOffset;
+
+  // Diagnostic: time since the user tapped send, for the [SendPerf] log lines
+  // that locate where the delay before the bubble appears is spent.
+  Stopwatch? _sendClock;
+
+  void _perf(String step) {
+    final clock = _sendClock;
+    if (clock == null) return;
+    Logger.info('$step at +${clock.elapsedMilliseconds}ms', tag: 'SendPerf');
+  }
 
   // Total bottom offset for the AnimatedPositioned — how far above the bottom
   // of the Stack the animation bubble should land at the end of its travel.
@@ -166,6 +177,8 @@ class _SendAnimationState extends CustomState<SendAnimation, SendData, Conversat
   Future<void> send(SendData data) async {
     // do not add anything above this line, the attachments must be extracted first
     final attachments = List<PlatformFile>.from(data.attachments);
+    _sendClock = Stopwatch()..start();
+    _perf('send tapped');
     // text is mutable — reassigned during mention processing below
     String text = data.text;
     // Hide the smart reply row immediately, before the send animation's target
@@ -188,6 +201,7 @@ class _SendAnimationState extends CustomState<SendAnimation, SendData, Conversat
         await controller.scrollToBottom();
       }
     }
+    _perf('scrolled to bottom');
     if (SettingsSvc.settings.sendSoundPath.value != null &&
         !(isNullOrEmptyString(text) &&
             isNullOrEmptyString(data.subject) &&
@@ -379,6 +393,7 @@ class _SendAnimationState extends CustomState<SendAnimation, SendData, Conversat
       // but bypasses the gate in MessagesView.handleNewMessage, so the send is
       // never delayed by its own hold.
       controller.messageListGate.hold();
+      _perf('message built, queueing');
       OutgoingMsgHandler.queue(
         (_message.attributedBody.isNotEmpty)
             ? OutgoingMultipartMessage(
@@ -403,6 +418,8 @@ class _SendAnimationState extends CustomState<SendAnimation, SendData, Conversat
         control = Control.play;
         message = _message;
       });
+      _perf('queued (synchronous part) and animation started');
+      WidgetsBinding.instance.addPostFrameCallback((_) => _perf('first frame with bubble built'));
     }
     super.updateWidget(data);
   }
@@ -423,6 +440,7 @@ class _SendAnimationState extends CustomState<SendAnimation, SendData, Conversat
       curve: curve,
       onEnd: () async {
         if (message != null) {
+          _perf('bubble landed');
           await Future.delayed(const Duration(milliseconds: 200));
           // If we were disposed during the delay, dispose() has already opened
           // the gate — bail before touching state.
@@ -454,19 +472,26 @@ class _SendAnimationState extends CustomState<SendAnimation, SendData, Conversat
               connectLower: false,
               connectUpper: false,
             );
+            final Color? bubbleColor = !message!.isBigEmoji && !isScheduled
+                ? context.theme.colorScheme.primary.darkenAmount(0.2)
+                : null;
+            // The backdrop blur only shows through a see-through bubble (big
+            // emoji, scheduled). Under an opaque fill it is invisible but still
+            // costs a framebuffer read + blur every frame of the flight, which
+            // stutters on the Skia renderer, so skip it then.
+            final bool blurBackdrop = bubbleColor == null || bubbleColor.a < 1.0;
+            Widget withBackdrop(Widget child) => blurBackdrop
+                ? BackdropFilter(filter: ImageFilter.blur(sigmaX: 10, sigmaY: 10), child: child)
+                : child;
             final bubble = ClipPath(
                 clipper: tailClipper,
-                child: BackdropFilter(
-                  filter: ImageFilter.blur(sigmaX: 10, sigmaY: 10),
-                  child: Container(
+                child: withBackdrop(Container(
                       constraints: BoxConstraints(
                         maxWidth: max(messageBoxSize * exp, typicalWidth),
                         minWidth: messageBoxSize * exp,
                         minHeight: 36,
                       ),
-                      color: !message!.isBigEmoji && !isScheduled
-                          ? context.theme.colorScheme.primary.darkenAmount(0.2)
-                          : null,
+                      color: bubbleColor,
                       padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 15).add(EdgeInsets.only(
                           left: message!.isFromMe! || message!.isBigEmoji ? 0 : 10,
                           right: message!.isFromMe! && !message!.isBigEmoji ? 10 : 0)),
@@ -491,8 +516,7 @@ class _SendAnimationState extends CustomState<SendAnimation, SendData, Conversat
                             ),
                           ),
                         ),
-                      )),
-                ),
+                      ))),
               );
             return Transform.scale(
               scale: (1 - value) < .5 ? lerpDouble(1.1, .9, (1 - value) / .5) : lerpDouble(.9, 1, (.5 - value) / .5),

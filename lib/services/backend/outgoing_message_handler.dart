@@ -602,10 +602,14 @@ class OutgoingMessageHandler {
     required bool clearNotificationsIfFromMe,
   }) async {
     final List<Message> saved = [];
+    // Diagnostic: per-step timing for the [SendPerf] log, to see whether the
+    // DB write or the list insert lands inside the send animation.
+    final clock = Stopwatch()..start();
     for (final message in messages) {
       final existing = Message.findOne(guid: message.guid);
       final Message hydrated =
           existing ?? (await c.addMessage(message, clearNotificationsIfFromMe: clearNotificationsIfFromMe)).message;
+      Logger.info('DB save done in ${clock.elapsedMilliseconds}ms', tag: 'SendPerf');
       saved.add(hydrated);
 
       final msgSvcRegistered = Get.isRegistered<MessagesService>(tag: c.guid);
@@ -616,6 +620,7 @@ class OutgoingMessageHandler {
         parentState?.addAssociatedMessageInternal(hydrated);
       } else if (message.associatedMessageGuid == null && msgSvcRegistered) {
         await MessagesSvc(c.guid).addNewMessage(hydrated);
+        Logger.info('Inserted into list at ${clock.elapsedMilliseconds}ms', tag: 'SendPerf');
       }
     }
     // Update ChatState immediately so the tile reflects the outgoing message(s)

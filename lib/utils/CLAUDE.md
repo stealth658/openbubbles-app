@@ -16,6 +16,9 @@ Advanced color space math for theme generation — not for direct use in widgets
 ## Parsers (`parsers/event_payload/`)
 - `api_payload_parser.dart` — deserializes server API event envelopes into typed objects
 
+## Perf (`perf/`)
+- `jank_monitor.dart` — `JankMonitor.start()` (called in `main.dart`) logs frames slower than 2 refresh intervals under tag `Jank`, split into build (UI thread) vs raster time
+
 ## Standalone Utils
 - `string_utils.dart` — string manipulation (trim, case conversion, etc.)
 - `file_utils.dart` — file I/O wrappers (copy, delete, exists)

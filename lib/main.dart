@@ -6,6 +6,7 @@ import 'dart:ui';
 import 'package:adaptive_theme/adaptive_theme.dart';
 import 'package:async_task/async_task_extension.dart';
 import 'package:bitsdojo_window/bitsdojo_window.dart';
+import 'package:bluebubbles/utils/perf/jank_monitor.dart';
 import 'package:bluebubbles/app/wrappers/bb_scaffold.dart';
 import 'package:bluebubbles/app/components/custom/custom_error_box.dart';
 import 'package:bluebubbles/helpers/backend/startup_tasks.dart';
@@ -274,6 +275,8 @@ Future<Null> initApp(bool bubble, List<String> arguments) async {
       dark = pair.dark;
 
       final savedThemeMode = await AdaptiveTheme.getThemeMode();
+      // Fork: log slow frames (UI vs raster time) to diagnose stutter.
+      JankMonitor.start();
       // Fork: DpadNavigator drives the dumbphone/TV d-pad focus traversal.
       runApp(Obx(() => DpadNavigator(
             enabled: SettingsSvc.settings.isDumb.value,
