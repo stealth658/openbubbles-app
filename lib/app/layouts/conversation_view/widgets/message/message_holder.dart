@@ -447,6 +447,16 @@ class _MessageHolderState extends State<MessageHolder> with AutomaticKeepAliveCl
                           // avatars sit beside the sender's name, not the bubble.
                           final googleStyle = material;
                           final showQuote = !googleStyle && isReply && message.showUpperMessage(olderMessage!);
+                          // Material: a reply directly under another reply from the same
+                          // sender to the same message (and close enough that the bubbles
+                          // join) continues that answer, so only the first one carries the
+                          // card. Same sender is required because Material has no thread
+                          // line to say what an uncarded reply from someone else answers.
+                          final continuesReplyRun = googleStyle &&
+                              isReply &&
+                              olderMessage!.threadOriginatorGuid == message.threadOriginatorGuid &&
+                              olderMessage!.normalizedThreadPart == message.normalizedThreadPart &&
+                              GoogleBubbleShape.groups(message, olderMessage);
                           final avatarsOn = showAvatar || alwaysShowAvatars;
                           final lineInColumn =
                               !googleStyle && isReply && !message.isFromMe! && !message.isGroupEvent && avatarsOn;
@@ -699,7 +709,7 @@ class _MessageHolderState extends State<MessageHolder> with AutomaticKeepAliveCl
                                                                               joinTop: joinTop,
                                                                               joinBottom: joinBottom,
                                                                               height: double.infinity);
-                                                                          final body = googleStyle && isReply && !e.isUnsent && !message.isGroupEvent
+                                                                          final body = googleStyle && isReply && !continuesReplyRun && !e.isUnsent && !message.isGroupEvent
                                                                               ? _withReplyCard(context, inner, e, googleRadii)
                                                                               : inner;
                                                                           if (isGallery) return body;
